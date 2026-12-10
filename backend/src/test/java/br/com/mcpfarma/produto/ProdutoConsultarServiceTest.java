@@ -4,6 +4,9 @@ package br.com.mcpfarma.produto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -23,6 +26,14 @@ class ProdutoConsultaServiceTest {
     @BeforeEach
     void configurar() {
         service = new ProdutoConsultaService(repository);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t\n"})
+    void deveRetornarListaVaziaSemConsultarBancoQuandoNomeForInvalido(String nome) {
+        assertTrue(service.buscarPublicaveisPorNome(nome).isEmpty());
+        verifyNoInteractions(repository);
     }
 
     @Test

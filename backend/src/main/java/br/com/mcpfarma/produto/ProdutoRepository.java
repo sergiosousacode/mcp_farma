@@ -1,6 +1,7 @@
 
 package br.com.mcpfarma.produto;
 
+import br.com.mcpfarma.produto.dto.ProdutoDivulgavelDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,4 +27,8 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
 
     // Lista produtos ativos e autorizados para publicação
     Page<Produto> findByAtivoTrueAndPublicavelTrue(Pageable pageable);
+
+    List<ProdutoDivulgavelDTO> findTop20ByNomeContainingIgnoreCaseAndAtivoTrueAndPublicavelTrueOrderByNomeAscIdAsc(
+            String nome
+    );
 }

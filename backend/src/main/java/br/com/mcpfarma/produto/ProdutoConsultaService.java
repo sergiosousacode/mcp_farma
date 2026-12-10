@@ -1,8 +1,10 @@
 
 package br.com.mcpfarma.produto;
 
+import br.com.mcpfarma.produto.dto.ProdutoDivulgavelDTO;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -42,4 +44,14 @@ public class ProdutoConsultaService {
                     ));
         }
 
+    public List<ProdutoDivulgavelDTO> buscarPublicaveisPorNome(String nome) {
+        if (nome == null || nome.isBlank()) {
+            return List.of();
+        }
+
+        return repository
+            .findTop20ByNomeContainingIgnoreCaseAndAtivoTrueAndPublicavelTrueOrderByNomeAscIdAsc(
+                nome.strip()
+        );
+    }
 }
