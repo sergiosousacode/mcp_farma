@@ -1,4 +1,6 @@
 server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  forward-headers-strategy: none
   port: 8080
 spring:
   ai:

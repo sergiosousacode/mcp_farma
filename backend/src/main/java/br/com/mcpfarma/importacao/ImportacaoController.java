@@ -4,6 +4,7 @@ package br.com.mcpfarma.importacao;
 import br.com.mcpfarma.importacao.dto.ImportacaoErroDTO;
 import br.com.mcpfarma.importacao.dto.ImportacaoHistoricoDTO;
 import br.com.mcpfarma.importacao.dto.ImportacaoResultadoDTO;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
@@ -25,21 +26,29 @@ public class ImportacaoController {
     private final ImportacaoService importacaoService;
     private final ImportacaoRepository importacaoRepository;
     private final ImportacaoErroRepository importacaoErroRepository;
+    private final OrigemImportacao origemImportacao;
 
     public ImportacaoController(
             ImportacaoService importacaoService,
             ImportacaoRepository importacaoRepository,
-            ImportacaoErroRepository importacaoErroRepository) {
+            ImportacaoErroRepository importacaoErroRepository,
+            OrigemImportacao origemImportacao) {
 
         this.importacaoService = importacaoService;
         this.importacaoRepository = importacaoRepository;
         this.importacaoErroRepository = importacaoErroRepository;
+        this.origemImportacao = origemImportacao;
     }
 
     // Importar arquivo CSV
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ImportacaoResultadoDTO> importar(
-            @RequestParam("arquivo") MultipartFile arquivo) {
+            @RequestParam("arquivo") MultipartFile arquivo,
+            HttpServletRequest requisicao) {
+
+        if (!origemImportacao.permitida(requisicao)) {
+            return ResponseEntity.status(403).build();
+        }
 
         ImportacaoResultadoDTO resultado =
                 importacaoService.importarCsv(arquivo);
@@ -57,39 +66,21 @@ public class ImportacaoController {
 
         List<ImportacaoHistoricoDTO> historico = importacoes
                 .stream()
-                .map(importacao -> new ImportacaoHistoricoDTO(
-                        importacao.getId(),
-                        importacao.getNomeArquivo(),
-                        importacao.getStatus(),
-                        importacao.getTotalLinhas(),
-                        importacao.getImportadas(),
-                        importacao.getRejeitadas(),
-                        importacao.getIniciadaEm(),
-                        importacao.getFinalizadaEm()
-                ))
+                .map(this::converterHistorico)
                 .toList();
 
         return ResponseEntity.ok(historico);
     }
 
     @GetMapping("/{id}")
-public ResponseEntity<ImportacaoHistoricoDTO> consultarImportacao(
-        @PathVariable("id") Long id) {
+    public ResponseEntity<ImportacaoHistoricoDTO> consultarImportacao(
+            @PathVariable("id") Long id) {
 
-    return importacaoRepository.findById(id)
-            .map(importacao -> new ImportacaoHistoricoDTO(
-                    importacao.getId(),
-                    importacao.getNomeArquivo(),
-                    importacao.getStatus(),
-                    importacao.getTotalLinhas(),
-                    importacao.getImportadas(),
-                    importacao.getRejeitadas(),
-                    importacao.getIniciadaEm(),
-                    importacao.getFinalizadaEm()
-            ))
-            .map(ResponseEntity::ok)
-            .orElseGet(() -> ResponseEntity.notFound().build());
-}
+        return importacaoRepository.findById(id)
+                .map(this::converterHistorico)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
 
     // Consultar erros de uma importação
     @GetMapping("/{id}/erros")
@@ -111,5 +102,18 @@ public ResponseEntity<ImportacaoHistoricoDTO> consultarImportacao(
                 .toList();
 
         return ResponseEntity.ok(erros);
+    }
+
+    private ImportacaoHistoricoDTO converterHistorico(Importacao importacao) {
+        return new ImportacaoHistoricoDTO(
+                importacao.getId(),
+                importacao.getNomeArquivo(),
+                importacao.getStatus(),
+                importacao.getTotalLinhas(),
+                importacao.getImportadas(),
+                importacao.getRejeitadas(),
+                importacao.getIniciadaEm(),
+                importacao.getFinalizadaEm()
+        );
     }
 }

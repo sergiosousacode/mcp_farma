@@ -48,14 +48,20 @@ public class Importacao {
             int importadas,
             int rejeitadas) {
 
+        encerrar(totalLinhas, importadas, rejeitadas, rejeitadas == 0
+                ? "IMPORTACAO_CONCLUIDA"
+                : "IMPORTACAO_COM_ERROS");
+    }
+
+    void falhar(int totalLinhas, int importadas, int rejeitadas) {
+        encerrar(totalLinhas, importadas, rejeitadas, "IMPORTACAO_FALHOU");
+    }
+
+    private void encerrar(int totalLinhas, int importadas, int rejeitadas, String status) {
         this.totalLinhas = totalLinhas;
         this.importadas = importadas;
         this.rejeitadas = rejeitadas;
-
-        this.status = rejeitadas == 0
-                ? "IMPORTACAO_CONCLUIDA"
-                : "IMPORTACAO_COM_ERROS";
-
+        this.status = status;
         this.finalizadaEm = OffsetDateTime.now(ZoneOffset.UTC);
     }
 

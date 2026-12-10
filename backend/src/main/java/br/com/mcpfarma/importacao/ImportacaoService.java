@@ -1,158 +1,152 @@
-
 package br.com.mcpfarma.importacao;
 
 import br.com.mcpfarma.importacao.dto.ImportacaoResultadoDTO;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.apache.commons.csv.DuplicateHeaderMode;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @Service
 public class ImportacaoService {
 
+    private static final List<String> COLUNAS_OBRIGATORIAS =
+            List.of("ean", "nome", "apresentacao", "preco", "estoque");
+
+    private static final CSVFormat FORMATO = CSVFormat.DEFAULT.builder()
+            .setHeader()
+            .setSkipHeaderRecord(true)
+            .setIgnoreSurroundingSpaces(true)
+            .setDuplicateHeaderMode(DuplicateHeaderMode.DISALLOW)
+            .get();
+
     private final ProdutoImportacaoService produtoImportacaoService;
     private final ImportacaoRepository importacaoRepository;
     private final ImportacaoErroRepository importacaoErroRepository;
+    private final TransactionTemplate transacaoDeFalha;
 
     public ImportacaoService(
-        ProdutoImportacaoService produtoImportacaoService,
-        ImportacaoRepository importacaoRepository,
-        ImportacaoErroRepository importacaoErroRepository) {
+            ProdutoImportacaoService produtoImportacaoService,
+            ImportacaoRepository importacaoRepository,
+            ImportacaoErroRepository importacaoErroRepository,
+            PlatformTransactionManager transactionManager) {
+        this.produtoImportacaoService = produtoImportacaoService;
+        this.importacaoRepository = importacaoRepository;
+        this.importacaoErroRepository = importacaoErroRepository;
+        this.transacaoDeFalha = new TransactionTemplate(transactionManager);
+        this.transacaoDeFalha.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
 
-    this.produtoImportacaoService = produtoImportacaoService;
-    this.importacaoRepository = importacaoRepository;
-    this.importacaoErroRepository = importacaoErroRepository;
-}
-
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ImportacaoResultadoDTO importarCsv(MultipartFile arquivo) {
-
         if (arquivo == null || arquivo.isEmpty()) {
-            throw new IllegalArgumentException(
-                "O arquivo CSV está vazio."
-            );
+            throw new IllegalArgumentException("O arquivo CSV está vazio.");
         }
 
-        Importacao importacao = new Importacao(
-            arquivo.getOriginalFilename() != null
-                ? arquivo.getOriginalFilename()
-                : "arquivo-sem-nome.csv"
-        );
+        String nomeArquivo = arquivo.getOriginalFilename();
+        if (nomeArquivo != null && nomeArquivo.codePointCount(0, nomeArquivo.length()) > 255) {
+            throw new DadosImportacaoInvalidosException("O nome do arquivo deve ter até 255 caracteres.");
+        }
+        Importacao importacao = importacaoRepository.save(new Importacao(
+                nomeArquivo != null ? nomeArquivo : "arquivo-sem-nome.csv"));
 
-        importacao = importacaoRepository.save(importacao);
-
-        int totalLinhas = 0;
         int cadastrados = 0;
         int atualizados = 0;
         int rejeitados = 0;
 
-        CSVFormat formato = CSVFormat.DEFAULT.builder()
-                .setHeader()
-                .setSkipHeaderRecord(true)
-                .setIgnoreSurroundingSpaces(true)
-                .get();
+        try {
+            try (InputStreamReader reader = new InputStreamReader(
+                    arquivo.getInputStream(), StandardCharsets.UTF_8);
+                 CSVParser parser = FORMATO.parse(reader)) {
+                if (!parser.getHeaderMap().keySet().containsAll(COLUNAS_OBRIGATORIAS)) {
+                    throw new DadosImportacaoInvalidosException(
+                            "Cabeçalho CSV inválido. Colunas obrigatórias: ean, nome, apresentacao, preco e estoque.");
+                }
 
-        try (
-            InputStreamReader reader = new InputStreamReader(
-                arquivo.getInputStream(),
-                StandardCharsets.UTF_8
-            );
-            CSVParser parser = formato.parse(reader)
-        ) {
-
-            for (CSVRecord registro : parser) {
-
-                totalLinhas++;
-
-                try {
-                    String ean = registro.get("ean").trim();
-                    String nome = registro.get("nome").trim();
-                    String apresentacao =
-                            registro.get("apresentacao").trim();
-
-                    BigDecimal preco = new BigDecimal(
-                            registro.get("preco").trim()
-                                    .replace(",", ".")
-                    );
-
-                    int estoque = Integer.parseInt(
-                            registro.get("estoque").trim()
-                    );
-
-                    if (nome.isBlank() || apresentacao.isBlank()) {
-                        throw new IllegalArgumentException(
-                            "Nome e apresentação são obrigatórios."
-                        );
+                for (CSVRecord registro : parser) {
+                    try {
+                        if (salvarLinha(registro)) {
+                            cadastrados++;
+                        } else {
+                            atualizados++;
+                        }
+                    } catch (DadosImportacaoInvalidosException erro) {
+                        int numeroLinha = Math.toIntExact(registro.getRecordNumber() + 1);
+                        importacaoErroRepository.save(new ImportacaoErro(importacao, numeroLinha, erro.getMessage()));
+                        rejeitados++;
                     }
-
-                    if (preco.signum() < 0 || estoque < 0) {
-                        throw new IllegalArgumentException(
-                            "Preço ou estoque negativo."
-                        );
-                    }
-
-                    boolean novo = produtoImportacaoService.salvar(
-                        ean,
-                        nome,
-                        apresentacao,
-                        preco,
-                        estoque
-                    );
-
-                    if (novo) {
-                        cadastrados++;
-                    } else {
-                        atualizados++;
-                    }
-
-                } catch (IllegalArgumentException e) {
-                    rejeitados++;
-
-                int numeroLinha = Math.toIntExact(
-                    registro.getRecordNumber() + 1
-                );
-
-                ImportacaoErro erro = new ImportacaoErro(
-                    importacao,
-                    numeroLinha,
-                    e.getMessage()
-                );
-
-                importacaoErroRepository.save(erro);
-
-                System.err.println(
-                    "Linha " + numeroLinha
-                    + ": " + e.getMessage()
-                );
-            }
+                }
             }
 
-        } catch (IOException e) {
-            throw new IllegalStateException(
-                "Erro ao processar o arquivo CSV.", e
-            );
+            int importadas = cadastrados + atualizados;
+            int totalLinhas = importadas + rejeitados;
+            importacao.finalizar(totalLinhas, importadas, rejeitados);
+            importacaoRepository.save(importacao);
+            return new ImportacaoResultadoDTO(totalLinhas, cadastrados, atualizados, rejeitados, importacao.getStatus());
+        } catch (IOException erro) {
+            registrarFalha(importacao, cadastrados + atualizados, rejeitados, erro);
+            throw new IllegalStateException("Erro ao processar o arquivo CSV.", erro);
+        } catch (RuntimeException erro) {
+            registrarFalha(importacao, cadastrados + atualizados, rejeitados, erro);
+            throw erro;
+        }
+    }
+
+    private boolean salvarLinha(CSVRecord registro) {
+        for (String coluna : COLUNAS_OBRIGATORIAS) {
+            if (!registro.isSet(coluna)) {
+                throw new DadosImportacaoInvalidosException("Coluna ausente na linha: " + coluna);
+            }
         }
 
-        importacao.finalizar(
-            totalLinhas,
-            cadastrados + atualizados,
-            rejeitados
-        );
+        BigDecimal preco;
+        try {
+            preco = new BigDecimal(registro.get("preco").trim().replace(",", "."));
+        } catch (NumberFormatException erro) {
+            throw new DadosImportacaoInvalidosException("Preço inválido: informe um valor decimal.", erro);
+        }
 
-        importacaoRepository.save(importacao);
+        int estoque;
+        try {
+            estoque = Integer.parseInt(registro.get("estoque").trim());
+        } catch (NumberFormatException erro) {
+            throw new DadosImportacaoInvalidosException("Estoque inválido: informe um número inteiro.", erro);
+        }
 
-        return new ImportacaoResultadoDTO(
-            totalLinhas,
-            cadastrados,
-            atualizados,
-            rejeitados,
-            importacao.getStatus()
-        );
+        String nome = registro.get("nome").trim();
+        String apresentacao = registro.get("apresentacao").trim();
+        if (nome.isBlank() || apresentacao.isBlank()) {
+            throw new DadosImportacaoInvalidosException("Nome e apresentação são obrigatórios.");
+        }
+        if (preco.signum() < 0 || estoque < 0) {
+            throw new DadosImportacaoInvalidosException("Preço ou estoque negativo.");
+        }
+
+        return produtoImportacaoService.salvar(registro.get("ean").trim(), nome, apresentacao, preco, estoque);
+    }
+
+    private void registrarFalha(Importacao importacao, int importadas, int rejeitadas, Exception erro) {
+        try {
+            transacaoDeFalha.executeWithoutResult(status -> {
+                importacao.falhar(importadas + rejeitadas, importadas, rejeitadas);
+                importacaoRepository.save(importacao);
+            });
+        } catch (RuntimeException falhaDeRegistro) {
+            if (falhaDeRegistro != erro) {
+                erro.addSuppressed(falhaDeRegistro);
+            }
+        }
     }
 }
-
