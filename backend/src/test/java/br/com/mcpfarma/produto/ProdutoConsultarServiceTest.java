@@ -1,14 +1,17 @@
 
 package br.com.mcpfarma.produto;
 
+import br.com.mcpfarma.produto.dto.ProdutoDivulgavelDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 
@@ -34,6 +37,38 @@ class ProdutoConsultaServiceTest {
     void deveRetornarListaVaziaSemConsultarBancoQuandoNomeForInvalido(String nome) {
         assertTrue(service.buscarPublicaveisPorNome(nome).isEmpty());
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void deveProjetarProdutoAtivoEPublicavelPorEan() {
+        String ean = "7891234567895";
+        Produto produto = new Produto("codigo-interno", ean, "Produto Teste", "Caixa");
+        ReflectionTestUtils.setField(produto, "id", 1L);
+        ReflectionTestUtils.setField(produto, "publicavel", true);
+        when(repository.findByEan(ean)).thenReturn(Optional.of(produto));
+
+        assertEquals(Optional.of(new ProdutoDivulgavelDTO(ean, "Produto Teste", "Caixa")),
+                service.buscarPublicavelPorEan(ean));
+    }
+
+    @Test
+    void deveRetornarVazioParaDivulgacaoQuandoEanNaoExiste() {
+        String ean = "7891234567895";
+        when(repository.findByEan(ean)).thenReturn(Optional.empty());
+
+        assertTrue(service.buscarPublicavelPorEan(ean).isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, true", "true, false"})
+    void deveExcluirProdutoInativoOuNaoPublicavelDaDivulgacao(boolean ativo, boolean publicavel) {
+        String ean = "7891234567895";
+        Produto produto = new Produto(null, ean, "Produto Teste", "Caixa");
+        ReflectionTestUtils.setField(produto, "ativo", ativo);
+        ReflectionTestUtils.setField(produto, "publicavel", publicavel);
+        when(repository.findByEan(ean)).thenReturn(Optional.of(produto));
+
+        assertTrue(service.buscarPublicavelPorEan(ean).isEmpty());
     }
 
     @Test
@@ -88,8 +123,7 @@ void naoDeveRetornarProdutoInativo() {
             "10 comprimidos"
     );
 
-    org.springframework.test.util.ReflectionTestUtils
-            .setField(produto, "ativo", false);
+    ReflectionTestUtils.setField(produto, "ativo", false);
 
     when(repository.findByEan(ean))
             .thenReturn(Optional.of(produto));

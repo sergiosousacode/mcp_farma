@@ -22,7 +22,7 @@ public class ProdutoMcpTools {
         name = "consultar_produto_por_ean",
         description = "Consulta um produto ativo e autorizado para divulgação pelo código EAN."
     )
-    public Object consultarProdutoPorEan(String ean) {
+    public ProdutoDivulgavelDTO consultarProdutoPorEan(String ean) {
 
         return produtoConsultaService
                 .buscarPublicavelPorEan(ean)

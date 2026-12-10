@@ -2,9 +2,11 @@
 package br.com.mcpfarma.mcp;
 
 import br.com.mcpfarma.produto.ProdutoConsultaService;
-import br.com.mcpfarma.produto.ProdutoController;
+import br.com.mcpfarma.produto.dto.ProdutoDivulgavelDTO;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,8 +24,7 @@ class ProdutoMcpToolsTest {
     void deveConsultarSomenteProdutoPublicavel() {
         String ean = "7891234567895";
 
-        var produto = new ProdutoController.ProdutoResumo(
-                1L,
+        var produto = new ProdutoDivulgavelDTO(
                 ean,
                 "Produto Teste",
                 "Caixa"
@@ -32,7 +33,7 @@ class ProdutoMcpToolsTest {
         when(service.buscarPublicavelPorEan(ean))
                 .thenReturn(Optional.of(produto));
 
-        Object resultado = tools.consultarProdutoPorEan(ean);
+        ProdutoDivulgavelDTO resultado = tools.consultarProdutoPorEan(ean);
 
         assertEquals(produto, resultado);
 
@@ -47,10 +48,28 @@ class ProdutoMcpToolsTest {
         when(service.buscarPublicavelPorEan(ean))
                 .thenReturn(Optional.empty());
 
-        Object resultado = tools.consultarProdutoPorEan(ean);
+        ProdutoDivulgavelDTO resultado = tools.consultarProdutoPorEan(ean);
 
         assertNull(resultado);
 
         verify(service).buscarPublicavelPorEan(ean);
+    }
+
+    @Test
+    void deveSerializarSomenteCamposDivulgaveisNoCallbackPorEan() throws Exception {
+        String ean = "7891234567895";
+        when(service.buscarPublicavelPorEan(ean))
+                .thenReturn(Optional.of(new ProdutoDivulgavelDTO(ean, "Produto Teste", "Caixa")));
+        var callback = Arrays.stream(new McpToolsConfig().produtoToolCallbackProvider(tools).getToolCallbacks())
+                .filter(tool -> tool.getToolDefinition().name().equals("consultar_produto_por_ean"))
+                .findFirst()
+                .orElseThrow();
+
+        var json = new ObjectMapper();
+        assertEquals(json.readTree("""
+                {"ean":"7891234567895","nome":"Produto Teste","apresentacao":"Caixa"}
+                """), json.readTree(callback.call("""
+                {"ean":"7891234567895"}
+                """)));
     }
 }

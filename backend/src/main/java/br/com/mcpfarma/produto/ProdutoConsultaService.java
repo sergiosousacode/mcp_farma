@@ -30,19 +30,16 @@ public class ProdutoConsultaService {
     }
 
 
-    public Optional<ProdutoController.ProdutoResumo> buscarPublicavelPorEan(
-                String ean) {
-
-            return repository.findByEan(ean)
-                    .filter(Produto::isAtivo)
-                    .filter(Produto::isPublicavel)
-                    .map(produto -> new ProdutoController.ProdutoResumo(
-                            produto.getId(),
-                            produto.getEan(),
-                            produto.getNome(),
-                            produto.getApresentacao()
-                    ));
-        }
+    public Optional<ProdutoDivulgavelDTO> buscarPublicavelPorEan(String ean) {
+        return repository.findByEan(ean)
+                .filter(Produto::isAtivo)
+                .filter(Produto::isPublicavel)
+                .map(produto -> new ProdutoDivulgavelDTO(
+                        produto.getEan(),
+                        produto.getNome(),
+                        produto.getApresentacao()
+                ));
+    }
 
     public List<ProdutoDivulgavelDTO> buscarPublicaveisPorNome(String nome) {
         if (nome == null || nome.isBlank()) {
