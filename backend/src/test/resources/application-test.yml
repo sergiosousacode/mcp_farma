@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: jdbc:invalid:mcp_farma_test
+    hikari:
+      maximum-pool-size: 2
+  flyway:
+    enabled: true
+    url: jdbc:invalid:mcp_farma_test
+    baseline-on-migrate: false
+    validate-on-migrate: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
