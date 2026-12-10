@@ -8,11 +8,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
-
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,7 +31,7 @@ class CatalogoPublicoControllerTest {
     @Test
     void deveRetornarCatalogoVazioQuandoNaoExistemProdutosPublicaveis() {
 
-        Page<Produto> paginaVazia = new PageImpl<>(List.of());
+        Page<Produto> paginaVazia = Page.empty();
 
         when(produtoRepository.findByAtivoTrueAndPublicavelTrue(
                 any(Pageable.class)

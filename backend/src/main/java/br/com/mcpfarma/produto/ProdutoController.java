@@ -49,7 +49,7 @@ public class ProdutoController {
                             nome.trim()
                     )
                     .stream()
-                    .map(this::converter)
+                    .map(ProdutoResumo::de)
                     .toList();
 
             return ResponseEntity.ok(produtos);
@@ -69,7 +69,7 @@ public class ProdutoController {
 
         Page<ProdutoResumo> produtos = repository
                 .findByAtivoTrue(paginacao)
-                .map(this::converter);
+                .map(ProdutoResumo::de);
 
         return ResponseEntity.ok(produtos);
     }
@@ -120,20 +120,19 @@ public class ProdutoController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    private ProdutoResumo converter(Produto produto) {
-        return new ProdutoResumo(
-                produto.getId(),
-                produto.getEan(),
-                produto.getNome(),
-                produto.getApresentacao()
-        );
-    }
-
     public record ProdutoResumo(
             Long id,
             String ean,
             String nome,
             String apresentacao
     ) {
+        static ProdutoResumo de(Produto produto) {
+            return new ProdutoResumo(
+                    produto.getId(),
+                    produto.getEan(),
+                    produto.getNome(),
+                    produto.getApresentacao()
+            );
+        }
     }
 }

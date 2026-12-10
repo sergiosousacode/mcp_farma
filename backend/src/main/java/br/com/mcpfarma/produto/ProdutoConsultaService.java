@@ -21,12 +21,7 @@ public class ProdutoConsultaService {
 
         return repository.findByEan(ean)
                 .filter(Produto::isAtivo)
-                .map(produto -> new ProdutoController.ProdutoResumo(
-                        produto.getId(),
-                        produto.getEan(),
-                        produto.getNome(),
-                        produto.getApresentacao()
-                ));
+                .map(ProdutoController.ProdutoResumo::de);
     }
 
 
