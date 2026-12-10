@@ -1,5 +1,8 @@
 package br.com.mcpfarma.config;
 
+import com.github.dockerjava.api.model.ExposedPort;
+import com.github.dockerjava.api.model.PortBinding;
+import com.github.dockerjava.api.model.Ports;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -31,7 +34,10 @@ public class PostgresTestConfiguration {
                 .withDatabaseName(BANCO_TESTE)
                 .withUsername("mcp_farma_test")
                 .withPassword(UUID.randomUUID().toString())
-                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withMemory(LIMITE_MEMORIA));
+                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
+                        .withMemory(LIMITE_MEMORIA)
+                        .withPortBindings(new PortBinding(
+                                Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(5432))));
     }
 
     @Bean
