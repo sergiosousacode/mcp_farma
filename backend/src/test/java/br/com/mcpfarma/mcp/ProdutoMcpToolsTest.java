@@ -3,8 +3,8 @@ package br.com.mcpfarma.mcp;
 
 import br.com.mcpfarma.produto.ProdutoConsultaService;
 import br.com.mcpfarma.produto.dto.ProdutoDivulgavelDTO;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Arrays;
 import java.util.Optional;
@@ -65,7 +65,7 @@ class ProdutoMcpToolsTest {
                 .findFirst()
                 .orElseThrow();
 
-        var json = new ObjectMapper();
+        var json = new JsonMapper();
         assertEquals(json.readTree("""
                 {"ean":"7891234567895","nome":"Produto Teste","apresentacao":"Caixa"}
                 """), json.readTree(callback.call("""

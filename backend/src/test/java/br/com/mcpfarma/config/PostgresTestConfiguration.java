@@ -4,15 +4,15 @@ import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
-import org.springframework.boot.autoconfigure.flyway.FlywayConnectionDetails;
-import org.springframework.boot.autoconfigure.jdbc.JdbcConnectionDetails;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails;
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.util.StringUtils;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 import java.util.UUID;
@@ -26,8 +26,8 @@ public class PostgresTestConfiguration {
 
     @Bean
     @ServiceConnection
-    PostgreSQLContainer<?> postgresTeste() {
-        return new PostgreSQLContainer<>("postgres:16.14")
+    PostgreSQLContainer postgresTeste() {
+        return new PostgreSQLContainer("postgres:16.14")
                 .withDatabaseName(BANCO_TESTE)
                 .withUsername("mcp_farma_test")
                 .withPassword(UUID.randomUUID().toString())
@@ -61,7 +61,7 @@ public class PostgresTestConfiguration {
 
     @Bean(VALIDACAO)
     InitializingBean validarConexaoPostgresTeste(
-            PostgreSQLContainer<?> postgres,
+            PostgreSQLContainer postgres,
             JdbcConnectionDetails jdbc,
             FlywayConnectionDetails flyway) {
         return () -> {
