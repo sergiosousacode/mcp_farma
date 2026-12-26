@@ -44,17 +44,10 @@ public class ProdutoImportacaoService {
             );
         }
 
-        if (nome == null || nome.isBlank()
-                || apresentacao == null || apresentacao.isBlank()) {
-            throw new DadosImportacaoInvalidosException(
-                "Nome e apresentação são obrigatórios."
-            );
-        }
-
-        if (nome.codePointCount(0, nome.length()) > 200
-                || apresentacao.codePointCount(0, apresentacao.length()) > 200) {
-            throw new DadosImportacaoInvalidosException(
-                    "Nome e apresentação devem ter até 200 caracteres.");
+        try {
+            ProdutoCadastroValidator.validarNomeEApresentacao(nome, apresentacao);
+        } catch (IllegalArgumentException erro) {
+            throw new DadosImportacaoInvalidosException(erro.getMessage());
         }
 
         if (valor == null || valor.signum() < 0

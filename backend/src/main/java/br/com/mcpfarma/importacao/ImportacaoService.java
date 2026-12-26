@@ -1,6 +1,7 @@
 package br.com.mcpfarma.importacao;
 
 import br.com.mcpfarma.importacao.dto.ImportacaoResultadoDTO;
+import br.com.mcpfarma.produto.ProdutoCadastroValidator;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -127,8 +128,10 @@ public class ImportacaoService {
 
         String nome = registro.get("nome").trim();
         String apresentacao = registro.get("apresentacao").trim();
-        if (nome.isBlank() || apresentacao.isBlank()) {
-            throw new DadosImportacaoInvalidosException("Nome e apresentação são obrigatórios.");
+        try {
+            ProdutoCadastroValidator.validarPresenca(nome, apresentacao);
+        } catch (IllegalArgumentException erro) {
+            throw new DadosImportacaoInvalidosException(erro.getMessage());
         }
         if (preco.signum() < 0 || estoque < 0) {
             throw new DadosImportacaoInvalidosException("Preço ou estoque negativo.");

@@ -1,7 +1,10 @@
 package br.com.mcpfarma.produto;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Generated;
 import java.time.OffsetDateTime;
 @Entity @Table(name="produto")
+@DynamicUpdate
 public class Produto {
  @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
  @Column(name="codigo_interno",length=80,unique=true) private String codigoInterno;
@@ -15,6 +18,7 @@ public class Produto {
  @Column(name="sujeito_prescricao",nullable=false) private boolean sujeitoPrescricao;
  @Column(nullable=false) private boolean publicavel;
  @Column(nullable=false) private boolean ativo=true;
+ @Generated
  @Column(name="criado_em",insertable=false,updatable=false) private OffsetDateTime criadoEm;
  protected Produto() {}
  public Produto(String codigoInterno,String ean,String nome,String apresentacao) {
@@ -38,11 +42,35 @@ public void atualizarDados(String nome, String apresentacao) {
     this.apresentacao = apresentacao.trim();
 }
 
+ void atualizarCadastro(
+         String codigoInterno, String ean, String nome, String apresentacao,
+         String principioAtivo, String concentracao, String fabricante, String registroMs,
+         boolean sujeitoPrescricao) {
+     atualizarDados(nome, apresentacao);
+     this.codigoInterno = codigoInterno;
+     this.ean = ean;
+     this.principioAtivo = principioAtivo;
+     this.concentracao = concentracao;
+     this.fabricante = fabricante;
+     this.registroMs = registroMs;
+     this.sujeitoPrescricao = sujeitoPrescricao;
+ }
+
+ void atualizarEstado(boolean ativo, boolean publicavel) {
+     this.ativo = ativo;
+     this.publicavel = publicavel;
+ }
+
  public Long getId(){return id;}
  public String getCodigoInterno(){return codigoInterno;}
  public String getEan(){return ean;}
  public String getNome(){return nome;}
  public String getApresentacao(){return apresentacao;}
+ public String getPrincipioAtivo(){return principioAtivo;}
+ public String getConcentracao(){return concentracao;}
+ public String getFabricante(){return fabricante;}
+ public String getRegistroMs(){return registroMs;}
+ public OffsetDateTime getCriadoEm(){return criadoEm;}
  public boolean isPublicavel(){return publicavel;}
  public boolean isAtivo(){return ativo;}
  public boolean isSujeitoPrescricao() {return sujeitoPrescricao;

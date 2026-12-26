@@ -93,6 +93,32 @@ class ImportacaoServiceTest {
     }
 
     @Test
+    void preservaOrdemEMensagensQuandoUmaLinhaTemMaisDeUmErro() {
+        String textoLongo = "a".repeat(201);
+        ImportacaoResultadoDTO resultado = importar("""
+                ean,nome,apresentacao,preco,estoque
+                ,,Caixa,invalido,1
+                ,,Caixa,10,invalido
+                ,,Caixa,-1,1
+                ,%s,Caixa,-1,1
+                ,%s,Caixa,10,1
+                7891234567895,Produto,%s,1.001,1
+                """.formatted(textoLongo, textoLongo, textoLongo));
+
+        assertEquals(new ImportacaoResultadoDTO(6, 0, 0, 6, "IMPORTACAO_COM_ERROS"), resultado);
+        Importacao historico = verificarHistorico("IMPORTACAO_COM_ERROS", 6, 0, 6);
+        assertEquals(List.of(
+                "Preço inválido: informe um valor decimal.",
+                "Estoque inválido: informe um número inteiro.",
+                "Nome e apresentação são obrigatórios.",
+                "Preço ou estoque negativo.",
+                "EAN/GTIN inválido: formato ou dígito verificador incorreto.",
+                "Nome e apresentação devem ter até 200 caracteres."),
+                erros.findByImportacaoIdOrderByNumeroLinhaAsc(historico.getId()).stream()
+                        .map(ImportacaoErro::getMotivo).toList());
+    }
+
+    @Test
     void importaCsvValidoComCadastroEAtualizacaoNosLimitesDeTexto() {
         ImportacaoResultadoDTO resultado = importar("""
                 estoque,preco,apresentacao,nome,ean
