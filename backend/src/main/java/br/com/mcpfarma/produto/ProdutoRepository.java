@@ -35,6 +35,10 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     @Query("select p from Produto p where p.id = :id")
     Optional<Produto> buscarParaEdicao(@Param("id") long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Produto p where p.ean = :ean")
+    Optional<Produto> buscarPorEanParaEdicao(@Param("ean") String ean);
+
     // Pesquisa produtos ativos pelo nome
     List<Produto> findTop50ByNomeContainingIgnoreCaseAndAtivoTrueOrderByNomeAsc(
             String nome

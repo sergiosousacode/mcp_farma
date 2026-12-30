@@ -20,10 +20,15 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -61,6 +66,12 @@ class ImportacaoServiceTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ProdutoImportacaoService produtoImportacao;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Test
     void rejeitaCabecalhoIncompletoAntesDeProcessarLinhas() {
@@ -331,6 +342,47 @@ class ImportacaoServiceTest {
         mvc.perform(get(rota, ean))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.precoAtual").value(10.50));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void precoVigenteSegueAOrdemDasGravacoesComTransacoesSobrepostas() throws Exception {
+        String ean = "5012345678900";
+        importar("""
+                ean,nome,apresentacao,preco,estoque
+                %s,Inicial,Caixa,10.00,1
+                """.formatted(ean));
+
+        var transacaoIniciada = new CompletableFuture<Void>();
+        var importacaoMaisNovaConcluida = new CompletableFuture<Void>();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var linhaMaisAntiga = executor.submit(() ->
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        // Fixa o início da transação PostgreSQL antes de a outra gravar.
+                        jdbc.queryForObject("SELECT 1", Integer.class);
+                        transacaoIniciada.complete(null);
+                        importacaoMaisNovaConcluida.orTimeout(10, TimeUnit.SECONDS).join();
+                        produtoImportacao.salvar(ean, "Última gravação", "Caixa", new BigDecimal("30.00"), 9);
+                    }));
+            try {
+                transacaoIniciada.get(10, TimeUnit.SECONDS);
+                importar("""
+                        ean,nome,apresentacao,preco,estoque
+                        %s,Atualizado,Caixa,20.00,4
+                        """.formatted(ean));
+            } finally {
+                importacaoMaisNovaConcluida.complete(null);
+            }
+            linhaMaisAntiga.get(10, TimeUnit.SECONDS);
+        }
+
+        Long produtoId = jdbc.queryForObject("SELECT id FROM produto WHERE ean = ?", Long.class, ean);
+        assertEquals(List.of(new BigDecimal("10.00"), new BigDecimal("20.00"), new BigDecimal("30.00")),
+                historicoPrecos(produtoId));
+        mvc.perform(get("/api/v1/produtos/ean/{ean}/disponibilidade", ean))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.precoAtual").value(30.00))
+                .andExpect(jsonPath("$.estoqueDisponivel").value(9));
     }
 
     private List<BigDecimal> historicoPrecos(Long produtoId) {

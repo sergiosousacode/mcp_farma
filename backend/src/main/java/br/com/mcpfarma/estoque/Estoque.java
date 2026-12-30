@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 
 @Entity
 @Table(name = "estoque")
@@ -42,7 +43,7 @@ public class Estoque {
     @PrePersist
     @PreUpdate
     private void atualizarData() {
-        this.atualizadoEm = OffsetDateTime.now(ZoneOffset.UTC);
+        this.atualizadoEm = OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
     }
 
     public void atualizarQuantidade(Integer quantidade) {

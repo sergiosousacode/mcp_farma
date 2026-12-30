@@ -1,9 +1,16 @@
 package br.com.mcpfarma.produto;
 
+import br.com.mcpfarma.preco.Preco;
+import br.com.mcpfarma.produto.dto.EstoqueAdminDTO;
+import br.com.mcpfarma.produto.dto.EstoqueAdminEntradaDTO;
+import br.com.mcpfarma.produto.dto.PrecoAdminDTO;
+import br.com.mcpfarma.produto.dto.PrecoAdminEntradaDTO;
+import br.com.mcpfarma.produto.dto.PrecoAdminPaginaDTO;
 import br.com.mcpfarma.produto.dto.ProdutoAdminDTO;
 import br.com.mcpfarma.produto.dto.ProdutoAdminPaginaDTO;
 import br.com.mcpfarma.produto.dto.ProdutoCadastroDTO;
 import br.com.mcpfarma.produto.dto.ProdutoEstadoDTO;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -29,10 +36,18 @@ class ProdutoAdminController {
 
     private final ProdutoAdminConsultaService consultaService;
     private final ProdutoAdminCadastroService cadastroService;
+    private final ProdutoAdminPrecoService precoService;
+    private final ProdutoAdminEstoqueService estoqueService;
 
-    ProdutoAdminController(ProdutoAdminConsultaService consultaService, ProdutoAdminCadastroService cadastroService) {
+    ProdutoAdminController(
+            ProdutoAdminConsultaService consultaService,
+            ProdutoAdminCadastroService cadastroService,
+            ProdutoAdminPrecoService precoService,
+            ProdutoAdminEstoqueService estoqueService) {
         this.consultaService = consultaService;
         this.cadastroService = cadastroService;
+        this.precoService = precoService;
+        this.estoqueService = estoqueService;
     }
 
     @GetMapping
@@ -44,11 +59,7 @@ class ProdutoAdminController {
             @RequestParam(name = "publicavel", required = false) String publicavel,
             @RequestParam(name = "page", required = false) String page,
             @RequestParam(name = "size", required = false) String size) {
-        int pagina = inteiro(page, 0, 0, Integer.MAX_VALUE, "page");
-        int tamanho = inteiro(size, 20, 1, 100, "size");
-        if ((long) pagina * tamanho > Integer.MAX_VALUE) {
-            throw new ParametroInvalido("page");
-        }
+        var paginacao = paginacao(page, size);
 
         return consultaService.listar(
                 texto(nome == null ? null : nome.strip(), 200, "nome"),
@@ -56,8 +67,8 @@ class ProdutoAdminController {
                 texto(codigoInterno, 80, "codigoInterno"),
                 booleano(ativo, "ativo"),
                 booleano(publicavel, "publicavel"),
-                pagina,
-                tamanho);
+                paginacao.getPageNumber(),
+                paginacao.getPageSize());
     }
 
     @GetMapping("/{id}")
@@ -83,6 +94,60 @@ class ProdutoAdminController {
             @PathVariable("id") long id, @RequestBody ProdutoEstadoDTO estado) {
         validarId(id);
         return ResponseEntity.of(cadastroService.atualizarEstado(id, estado));
+    }
+
+    @GetMapping("/{id}/preco")
+    ResponseEntity<PrecoAdminDTO> buscarPreco(@PathVariable("id") long id) {
+        validarId(id);
+        return ResponseEntity.of(precoService.buscarVigente(id));
+    }
+
+    @GetMapping("/{id}/precos")
+    ResponseEntity<PrecoAdminPaginaDTO> buscarHistoricoPrecos(
+            @PathVariable("id") long id,
+            @RequestParam(name = "page", required = false) String page,
+            @RequestParam(name = "size", required = false) String size) {
+        validarId(id);
+        return ResponseEntity.of(precoService.buscarHistorico(id, paginacao(page, size)));
+    }
+
+    @PutMapping(path = "/{id}/preco", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PrecoAdminDTO> atualizarPreco(
+            @PathVariable("id") long id, @RequestBody PrecoAdminEntradaDTO entrada) {
+        validarId(id);
+        try {
+            Preco.validarValor(entrada.valor());
+        } catch (IllegalArgumentException erro) {
+            throw new ParametroInvalido("valor");
+        }
+        return ResponseEntity.of(precoService.atualizar(id, entrada.valor()));
+    }
+
+    @GetMapping("/{id}/estoque")
+    ResponseEntity<EstoqueAdminDTO> buscarEstoque(@PathVariable("id") long id) {
+        validarId(id);
+        return ResponseEntity.of(estoqueService.buscar(id));
+    }
+
+    @PutMapping(path = "/{id}/estoque", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<EstoqueAdminDTO> atualizarEstoque(
+            @PathVariable("id") long id, @RequestBody EstoqueAdminEntradaDTO entrada) {
+        validarId(id);
+        try {
+            ProdutoPrecoEstoqueService.validarQuantidade(entrada.quantidade());
+        } catch (IllegalArgumentException erro) {
+            throw new ParametroInvalido("quantidade");
+        }
+        return ResponseEntity.of(estoqueService.atualizar(id, entrada.quantidade()));
+    }
+
+    private static PageRequest paginacao(String page, String size) {
+        int pagina = inteiro(page, 0, 0, Integer.MAX_VALUE, "page");
+        int tamanho = inteiro(size, 20, 1, 100, "size");
+        if ((long) pagina * tamanho > Integer.MAX_VALUE) {
+            throw new ParametroInvalido("page");
+        }
+        return PageRequest.of(pagina, tamanho);
     }
 
     private static void validarId(long id) {

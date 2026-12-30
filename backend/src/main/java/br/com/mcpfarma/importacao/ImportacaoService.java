@@ -6,6 +6,8 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.apache.commons.csv.DuplicateHeaderMode;
+import org.postgresql.util.PSQLException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -137,7 +139,30 @@ public class ImportacaoService {
             throw new DadosImportacaoInvalidosException("Preço ou estoque negativo.");
         }
 
-        return produtoImportacaoService.salvar(registro.get("ean").trim(), nome, apresentacao, preco, estoque);
+        String ean = registro.get("ean").trim();
+        try {
+            return produtoImportacaoService.salvar(ean, nome, apresentacao, preco, estoque);
+        } catch (DataIntegrityViolationException erro) {
+            // A chamada transacional da primeira tentativa já terminou com rollback.
+            if (!conflitoDeEan(erro)
+                    || !produtoImportacaoService.atualizarExistente(ean, nome, apresentacao, preco, estoque)) {
+                throw erro;
+            }
+            return false;
+        }
+    }
+
+    private static boolean conflitoDeEan(DataIntegrityViolationException erro) {
+        for (Throwable causa = erro.getCause(); causa != null; causa = causa.getCause()) {
+            if (causa instanceof PSQLException violacao) {
+                var detalhe = violacao.getServerErrorMessage();
+                return "23505".equals(violacao.getSQLState())
+                        && detalhe != null
+                        && "produto".equals(detalhe.getTable())
+                        && "produto_ean_key".equals(detalhe.getConstraint());
+            }
+        }
+        return false;
     }
 
     private void registrarFalha(Importacao importacao, int importadas, int rejeitadas, Exception erro) {

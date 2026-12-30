@@ -1,11 +1,14 @@
 
 package br.com.mcpfarma.importacao;
 
-import br.com.mcpfarma.produto.*;
-import br.com.mcpfarma.preco.*;
-import br.com.mcpfarma.estoque.*;
+import br.com.mcpfarma.preco.Preco;
+import br.com.mcpfarma.produto.Produto;
+import br.com.mcpfarma.produto.ProdutoCadastroValidator;
+import br.com.mcpfarma.produto.ProdutoPrecoEstoqueService;
+import br.com.mcpfarma.produto.ProdutoRepository;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -14,20 +17,15 @@ import java.util.Optional;
 @Service
 public class ProdutoImportacaoService {
 
-    private static final BigDecimal PRECO_MAXIMO = new BigDecimal("9999999999.99");
-
     private final ProdutoRepository produtoRepository;
-    private final PrecoRepository precoRepository;
-    private final EstoqueRepository estoqueRepository;
+    private final ProdutoPrecoEstoqueService precoEstoque;
 
     public ProdutoImportacaoService(
             ProdutoRepository produtoRepository,
-            PrecoRepository precoRepository,
-            EstoqueRepository estoqueRepository) {
+            ProdutoPrecoEstoqueService precoEstoque) {
 
         this.produtoRepository = produtoRepository;
-        this.precoRepository = precoRepository;
-        this.estoqueRepository = estoqueRepository;
+        this.precoEstoque = precoEstoque;
     }
 
     @Transactional
@@ -46,20 +44,13 @@ public class ProdutoImportacaoService {
 
         try {
             ProdutoCadastroValidator.validarNomeEApresentacao(nome, apresentacao);
+            Preco.validarValor(valor);
+            ProdutoPrecoEstoqueService.validarQuantidade(quantidade);
         } catch (IllegalArgumentException erro) {
             throw new DadosImportacaoInvalidosException(erro.getMessage());
         }
 
-        if (valor == null || valor.signum() < 0
-                || valor.scale() > 2 || valor.compareTo(PRECO_MAXIMO) > 0) {
-            throw new DadosImportacaoInvalidosException("Preço inválido.");
-        }
-
-        if (quantidade < 0) {
-            throw new DadosImportacaoInvalidosException("Estoque inválido.");
-        }
-
-        Optional<Produto> existente = produtoRepository.findByEan(ean);
+        Optional<Produto> existente = produtoRepository.buscarPorEanParaEdicao(ean);
 
         boolean cadastrado = existente.isEmpty();
 
@@ -70,31 +61,26 @@ public class ProdutoImportacaoService {
         if (!cadastrado) {
             produto.atualizarDados(nome, apresentacao);
         }
+        gravar(produto, valor, quantidade);
+        return cadastrado;
+    }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean atualizarExistente(String ean, String nome, String apresentacao, BigDecimal valor, int quantidade) {
+        Optional<Produto> existente = produtoRepository.buscarPorEanParaEdicao(ean);
+        if (existente.isEmpty()) {
+            return false;
+        }
+        Produto produto = existente.get();
+        produto.atualizarDados(nome, apresentacao);
+        gravar(produto, valor, quantidade);
+        return true;
+    }
+
+    private void gravar(Produto produto, BigDecimal valor, int quantidade) {
         produto = produtoRepository.save(produto);
 
-        Optional<Preco> ultimoPreco =
-                precoRepository
-                    .findFirstByProdutoIdOrderByRegistradoEmDescIdDesc(
-                        produto.getId()
-                    );
-
-        if (ultimoPreco.isEmpty()
-                || ultimoPreco.get().getValor().compareTo(valor) != 0) {
-            precoRepository.save(new Preco(produto, valor));
-        }
-
-        Optional<Estoque> estoqueExistente =
-                estoqueRepository.findById(produto.getId());
-
-        if (estoqueExistente.isPresent()) {
-            Estoque estoque = estoqueExistente.get();
-            estoque.atualizarQuantidade(quantidade);
-            estoqueRepository.save(estoque);
-        } else {
-            estoqueRepository.save(new Estoque(produto, quantidade));
-        }
-
-        return cadastrado;
+        precoEstoque.atualizarPreco(produto, valor);
+        precoEstoque.atualizarEstoque(produto, quantidade);
     }
 }
