@@ -3,6 +3,7 @@ package br.com.mcpfarma.drogaria;
 import br.com.mcpfarma.config.PostgresTestConfiguration;
 import jakarta.persistence.EntityManagerFactory;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -76,11 +77,12 @@ class DrogariaIntegrationTest {
     }
 
     @Test
-    void aplicaV1eV2eIniciaHibernateEmModoValidate() {
+    void aplicaV1V2eV3eIniciaHibernateEmModoValidate() {
         flyway.validate();
         assertThat(flyway.info().applied())
+                .allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS))
                 .extracting(migration -> migration.getVersion().getVersion())
-                .containsExactly("1", "2");
+                .containsExactly("1", "2", "3");
         assertThat(jdbc.queryForObject("""
                 SELECT data_type FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'drogaria'
